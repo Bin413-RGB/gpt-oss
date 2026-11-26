@@ -33,6 +33,25 @@ try { Repair-FactoryWlan } catch { $repairFailed=$_ -match 'simulated start fail
 Assert $repairFailed 'Service failure was swallowed'
 Assert ($script:startType -eq 'Disabled' -and $script:serviceStatus -eq 'Stopped') 'Rollback failed'
 
+# A Stop-Service failure must not suppress restoring Disabled startup.
+$script:serviceStatus='Stopped'; $script:startType='Disabled'
+function Stop-Service { param($Name) throw 'simulated rollback stop failure' }
+$reported = $false
+try { Repair-FactoryWlan } catch {
+    $reported = ($_ -match 'simulated start failure') -and ($_ -match 'simulated rollback stop failure')
+}
+Assert $reported 'Independent rollback failures not reported'
+Assert ($script:startType -eq 'Disabled') 'Original Disabled startup not restored'
+
+# Relative report destinations must use PowerShell's location.
+$locationBefore = Get-Location
+try {
+    Set-Location -LiteralPath ([IO.Path]::GetTempPath())
+    $actualPath = Resolve-FactoryReportPath -Path './wifi-diagnostic.json'
+    $expectedPath = Join-Path (Get-Location).ProviderPath 'wifi-diagnostic.json'
+    Assert ($actualPath -eq $expectedPath) 'ReportPath was resolved against process CWD'
+} finally { Set-Location -LiteralPath $locationBefore.ProviderPath }
+
 # Default diagnostic must never call the repair path.
 function Repair-FactoryWlan { throw 'UNEXPECTED REPAIR' }
 function Get-NetAdapter { param([switch]$Physical) [pscustomobject]@{ NdisPhysicalMedium=9; Name='test'; Status='Up' } }

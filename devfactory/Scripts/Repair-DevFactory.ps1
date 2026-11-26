@@ -30,14 +30,24 @@ function Repair-FactoryWlan {
         $failure = $_.Exception.Message
         $rollback = 'Not needed'
         if ($changedStart) {
-            try {
-                if ($original.Status -ne 'Running') { Stop-Service WlanSvc -ErrorAction Stop }
-                Set-Service WlanSvc -StartupType Disabled -ErrorAction Stop
-                $rollback = 'Restored Disabled'
-            } catch { $rollback = $_.Exception.Message }
+            $rollbackErrors = [System.Collections.Generic.List[string]]::new()
+            if ($original.Status -ne 'Running') {
+                try { Stop-Service WlanSvc -ErrorAction Stop }
+                catch { $rollbackErrors.Add("Stop-Service: $($_.Exception.Message)") }
+            }
+            # Always attempt to restore startup type, even if stopping failed.
+            try { Set-Service WlanSvc -StartupType Disabled -ErrorAction Stop }
+            catch { $rollbackErrors.Add("Set-Service: $($_.Exception.Message)") }
+            $rollback = if ($rollbackErrors.Count) { $rollbackErrors -join '; ' } else { 'Restored Disabled' }
         }
         throw "Wi-Fi repair failed: $failure; rollback: $rollback"
     }
+}
+
+function Resolve-FactoryReportPath {
+    param([Parameter(Mandatory)][string]$Path)
+    # Set-Location may differ from the process working directory.
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
 }
 
 function Invoke-FactoryDiagnostic {
@@ -89,7 +99,7 @@ if ($MyInvocation.InvocationName -ne '.') {
     $json = $result | ConvertTo-Json -Depth 8
     if ($ReportPath) {
         # CreateNew preserves any existing report. No configuration or profile is overwritten.
-        $fullPath = [IO.Path]::GetFullPath($ReportPath)
+        $fullPath = Resolve-FactoryReportPath -Path $ReportPath
         $stream = [IO.File]::Open($fullPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes($json)
