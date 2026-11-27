@@ -1,8 +1,10 @@
 import os
 import sys
+import inspect
+import asyncio
 import pytest
 from typing import Generator, Any
-from unittest.mock import Mock, MagicMock
+from unittest.mock import MagicMock
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -15,39 +17,35 @@ from openai_harmony import (
 from gpt_oss.responses_api.api_server import create_api_server
 
 
-@pytest.fixture(scope="session")
-def harmony_encoding():
-    try:
-        return load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)
-    except HarmonyError as exc:
-        pytest.skip(f"Harmony GPT-OSS encoding unavailable: {exc}")
-
-
 def pytest_configure(config):
-    config.addinivalue_line(
-        "markers",
-        "asyncio: run an async test function with the built-in asyncio runner",
-    )
+    if not config.pluginmanager.hasplugin("asyncio"):
+        config.addinivalue_line("markers", "asyncio: run test as an asyncio coroutine")
 
 
 def pytest_pyfunc_call(pyfuncitem):
-    marker = pyfuncitem.get_closest_marker("asyncio")
-    if marker is None:
+    if pyfuncitem.config.pluginmanager.hasplugin("asyncio"):
         return None
-
-    import asyncio
-    import inspect
+    if "asyncio" not in pyfuncitem.keywords:
+        return None
 
     testfunction = pyfuncitem.obj
     if not inspect.iscoroutinefunction(testfunction):
         return None
 
     funcargs = {
-        arg: pyfuncitem.funcargs[arg]
-        for arg in pyfuncitem._fixtureinfo.argnames
+        name: pyfuncitem.funcargs[name]
+        for name in pyfuncitem._fixtureinfo.argnames
     }
     asyncio.run(testfunction(**funcargs))
     return True
+
+
+@pytest.fixture(scope="session")
+def harmony_encoding():
+    try:
+        return load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)
+    except HarmonyError as exc:
+        pytest.skip(f"Harmony GPT-OSS encoding unavailable: {exc}")
 
 
 @pytest.fixture
