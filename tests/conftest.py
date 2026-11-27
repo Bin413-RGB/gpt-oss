@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 from openai_harmony import (
     HarmonyEncodingName,
+    HarmonyError,
     load_harmony_encoding,
 )
 from gpt_oss.responses_api.api_server import create_api_server
@@ -43,8 +44,8 @@ def pytest_pyfunc_call(pyfuncitem):
 def harmony_encoding():
     try:
         return load_harmony_encoding(HarmonyEncodingName.HARMONY_GPT_OSS)
-    except Exception as exc:
-        pytest.skip(f"Harmony GPT-OSS encoding is unavailable: {exc}")
+    except HarmonyError as exc:
+        pytest.skip(f"Harmony GPT-OSS encoding unavailable: {exc}")
 
 
 @pytest.fixture
